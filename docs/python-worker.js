@@ -16,7 +16,15 @@ self.onmessage = async ({data}) => {
     for (const file of data.files) pyodide.FS.writeFile('/data/'+file.name,new Uint8Array(file.data));
     pyodide.FS.chdir('/data');
     self.postMessage({type:'status',text:'Выполняем программу…'});
-    await pyodide.runPythonAsync(data.code);
+    const policy = await fetch('./python-policy.py');
+    if (!policy.ok) throw Error('Не удалось загрузить правила выполнения Python');
+    await pyodide.runPythonAsync(await policy.text());
+    const makeGlobals = pyodide.globals.get('_restricted_globals');
+    let userGlobals;
+    try { userGlobals = makeGlobals(data.code); }
+    finally { makeGlobals.destroy(); }
+    try { await pyodide.runPythonAsync(data.code, {globals: userGlobals}); }
+    finally { userGlobals.destroy(); }
     if (usesTurtle) {
       const svg=await pyodide.runPythonAsync("import turtle as _turtle_renderer\n_turtle_renderer._svg()");
       graphics.push('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));
